@@ -10,12 +10,14 @@ exports.getMinistryByGuid = async (guid) => {
   return result.rows[0] || null;
 };
 
-exports.insertConnectCard = async ({ ministryId, firstName, lastName, email, phone }) => {
-  return pool.query(
-    `INSERT INTO connect_cards (ministry_id, first_name, last_name, email, phone)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [ministryId, firstName, lastName, email, phone]
+exports.insertConnectCard = async ({ ministryId, firstName, lastName, email, phone, attendeeType }) => {
+  const result = await pool.query(
+    `INSERT INTO connect_cards (ministry_id, first_name, last_name, email, phone, attendee_type)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
+    [ministryId, firstName, lastName, email || "", phone || null, attendeeType || "visitor"]
   );
+  return result.rows[0];
 };
 
 // Upsert a connect_cards row by visitor_key and return identity details.
