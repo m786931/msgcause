@@ -1,4 +1,6 @@
+
 const connectModel = require("../models/connectModel");
+const { sendWelcomeMessage } = require("../services/messagingService");
 
 exports.getConnectCardInfo = async (req, res) => {
   const { guid } = req.params;
@@ -35,11 +37,9 @@ exports.recordAttendance = async (req, res) => {
   }
 
   try {
-    // Resolve the ministry (optional — attendance is still recorded if guid is unknown)
     const ministry = await connectModel.getMinistryByGuid(guid);
     const ministryId = ministry ? ministry.accountkey : null;
 
-    // Upsert identity directly on connect_cards via visitor_key
     const connectCard = await connectModel.upsertConnectCardByVisitorKey({
       visitorKey,
       ministryId,
@@ -48,7 +48,6 @@ exports.recordAttendance = async (req, res) => {
     });
     if (!connectCard) throw new Error("Failed to upsert connect card by visitor key");
 
-    // Determine ISO week start (Monday)
     const now = new Date();
     const day = now.getDay();
     const diff = now.getDate() - day + (day === 0 ? -6 : 1);
@@ -77,20 +76,38 @@ exports.recordAttendance = async (req, res) => {
   }
 };
 
+// POST /connect/:guid
 exports.submitConnectCard = async (req, res) => {
   const { guid } = req.params;
-  const { firstName, lastName, email, phone } = req.body;
+  const { firstName, lastName, email, phone, attendeeType } = req.body;
 
-  const ministry = await connectModel.getMinistryByGuid(guid);
-  if (!ministry) return res.status(404).json({ error: "Invalid link" });
+  try {
+    const ministry = await connectModel.getMinistryByGuid(guid);
+    if (!ministry) return res.status(404).json({ error: "Invalid link" });
 
-  await connectModel.insertConnectCard({
-    ministryId: ministry.accountkey,
-    firstName,
-    lastName,
-    email,
-    phone
-  });
+    const card = await connectModel.insertConnectCard({
+      ministryId: ministry.accountkey,
+      firstName,
+      lastName,
+      email,
+      phone,
+      attendeeType: attendeeType || "visitor",
+    });
 
-  res.json({ success: true });
+    // Fire welcome message asynchronously — does not block the response
+    sendWelcomeMessage({
+      connectCardId: card.id,
+      accountId: ministry.id,
+      firstName,
+      churchName: ministry.name,
+      phone,
+      email,
+      attendeeType: attendeeType || "visitor",
+    }).catch((err) => console.error("[messaging] sendWelcomeMessage error:", err));
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Error in submitConnectCard:", error);
+    res.status(500).json({ error: error.message });
+  }
 };
