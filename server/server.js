@@ -29,7 +29,6 @@ const accountRegisterRoutes = require("./routes/accountRegister");
 
 //const usersRouter = require("./routes/register");
 const app = express();
-const { startFollowUpScheduler } = require('./services/followUpScheduler');
 
 
 // Read port and allowed origins from env
@@ -72,6 +71,4 @@ app.listen(port, () => {
   console.log(`Server listening on ${startupTarget}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`Allowed origins: ${allowedOrigins.join(', ') || '(none set)'}`);
-
-  startFollowUpScheduler();
 });
