@@ -1,13 +1,22 @@
 const twilio = require("twilio");
-const postmark = require("postmark");
+const { SESClient, SendEmailCommand } = require("@aws-sdk/client-ses");
 const pool = require("../db/pool");
 
 const twilioClient = process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN
   ? twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN)
   : null;
 
-const postmarkClient = process.env.POSTMARK_API_TOKEN
-  ? new postmark.ServerClient(process.env.POSTMARK_API_TOKEN)
+const sesClient = process.env.AWS_REGION
+  ? new SESClient({
+      region: process.env.AWS_REGION,
+      credentials: process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
+        ? {
+            accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+            secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+            sessionToken: process.env.AWS_SESSION_TOKEN,
+          }
+        : undefined,
+    })
   : null;
 
 function interpolate(template, vars) {
@@ -47,14 +56,36 @@ async function sendSms({ to, body }) {
 }
 
 async function sendEmail({ to, subject, body }) {
-  if (!postmarkClient) throw new Error("Postmark is not configured (missing POSTMARK_API_TOKEN)");
-  const result = await postmarkClient.sendEmail({
-    From: process.env.POSTMARK_FROM_EMAIL,
-    To: to,
-    Subject: subject,
-    TextBody: body,
+  if (!sesClient) throw new Error("AWS SES is not configured (missing AWS_REGION)");
+  if (!process.env.SES_FROM_EMAIL) throw new Error("AWS SES is not configured (missing SES_FROM_EMAIL)");
+
+  const source = process.env.SES_FROM_NAME
+    ? `${process.env.SES_FROM_NAME} <${process.env.SES_FROM_EMAIL}>`
+    : process.env.SES_FROM_EMAIL;
+
+  const command = new SendEmailCommand({
+    Source: source,
+    Destination: {
+      ToAddresses: [to],
+    },
+    Message: {
+      Subject: {
+        Data: subject || "Thanks for visiting",
+        Charset: "UTF-8",
+      },
+      Body: {
+        Text: {
+          Data: body,
+          Charset: "UTF-8",
+        },
+      },
+    },
+    ReplyToAddresses: process.env.SES_REPLY_TO ? [process.env.SES_REPLY_TO] : undefined,
+    ConfigurationSetName: process.env.AWS_SES_CONFIGURATION_SET || undefined,
   });
-  return result.MessageID;
+
+  const result = await sesClient.send(command);
+  return result.MessageId;
 }
 
 /**
