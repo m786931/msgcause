@@ -35,12 +35,24 @@ const effectiveHost = process.env.DATABASE_URL
   ? "(from DATABASE_URL)"
   : (connectionConfig.host || "localhost");
 
+const effectiveUser = process.env.DATABASE_URL
+  ? "(from DATABASE_URL)"
+  : (process.env.PGUSER || process.env.DB_USER || "postgres");
+
+const effectiveDatabase = process.env.DATABASE_URL
+  ? "(from DATABASE_URL)"
+  : (process.env.PGDATABASE || process.env.DB_NAME || "myapp");
+
+const passwordDisplay = process.env.DATABASE_URL
+  ? "(managed in DATABASE_URL)"
+  : (process.env.PGPASSWORD || process.env.DB_PASSWORD ? "***" : "NOT SET");
+
 // Log connection info
 console.log("Database Connection Info:");
 console.log("  Host:", effectiveHost);
-console.log("  User:", process.env.PGUSER || process.env.DB_USER || "(from DATABASE_URL)");
-console.log("  Password:", process.env.PGPASSWORD || process.env.DB_PASSWORD ? "***" : "NOT SET");
-console.log("  Database:", process.env.PGDATABASE || process.env.DB_NAME || "(from DATABASE_URL)");
+console.log("  User:", effectiveUser);
+console.log("  Password:", passwordDisplay);
+console.log("  Database:", effectiveDatabase);
 console.log("  Source:", dbSource);
 
 
